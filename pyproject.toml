@@ -1,0 +1,76 @@
+[project]
+name = "ai-service"
+version = "0.1.0"
+description = "Agentic AI service for the multivendor marketplace (FastAPI + LangGraph + LangChain + Qdrant)"
+readme = "README.md"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+  # API
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.32",
+  "sse-starlette>=2.1",
+  "pydantic>=2.9",
+  "pydantic-settings>=2.6",
+  # Postgres: SQLAlchemy/asyncpg for our tables, psycopg for LangGraph checkpointer/store
+  "sqlalchemy[asyncio]>=2.0.36",
+  "asyncpg>=0.30",
+  "alembic>=1.14",
+  "psycopg[binary,pool]>=3.2",
+  # Agents
+  "langchain-core>=0.3.30",
+  "langchain-anthropic>=0.3.10",
+  "langchain-text-splitters>=0.3",
+  "langchain-classic>=1.0",            # EnsembleRetriever, ContextualCompressionRetriever (moved here in LangChain 1.0)
+  "langchain-community>=0.3",          # PyPDFLoader
+  "pypdf>=5.0",
+  "python-multipart>=0.0.18",          # FastAPI file uploads
+  "langgraph>=0.3",
+  "langgraph-checkpoint-postgres>=2.0.15",
+  # Document RAG (ingestion + retrieval over Qdrant)
+  "llama-index-core>=0.12",
+  "llama-index-vector-stores-qdrant>=0.4",
+  "llama-index-embeddings-text-embeddings-inference>=0.3",
+  "llama-index-readers-file>=0.4",
+  # Vectors, cache, queues, HTTP
+  "qdrant-client>=1.13",
+  "redis>=5.2",
+  "bullmq>=2.9",
+  "httpx>=0.28",
+  # Logging
+  "structlog>=24.4",
+]
+
+[project.optional-dependencies]
+observability = ["langfuse>=2.57"]
+dev = [
+  "pytest>=8.3",
+  "pytest-asyncio>=0.25",
+  "respx>=0.22",
+  "ruff>=0.9",
+  "mypy>=1.14",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ai_service"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC", "S"]
+ignore = ["S101"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true

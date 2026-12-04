@@ -1,0 +1,128 @@
+name: ai-system
+
+# Local / single-host stack for the AI service.
+# Ports are shifted so they don't clash with backend/infra (Postgres 5432, Redis 6379).
+
+x-ai-app: &ai-app
+  build: .
+  image: ai-service:local
+  env_file: .env
+  environment:
+    DATABASE_URL: postgresql://ai:${AI_PG_PASSWORD:-ai}@postgres:5432/ai_system
+    REDIS_URL: redis://redis:6379/0
+    QDRANT_URL: http://qdrant:6333
+    EMBED_URL: http://embeddings:80
+    RERANK_URL: http://reranker:80
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ai
+      POSTGRES_PASSWORD: ${AI_PG_PASSWORD:-ai}
+      POSTGRES_DB: ai_system
+    ports:
+      - "5433:5432"
+    volumes:
+      - ai_pg_data:/var/lib/postgresql   # Postgres 18 images keep data under a versioned subdir here
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ai -d ai_system"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    # noeviction is required by BullMQ: evicting queue keys loses jobs
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "6380:6379"
+    volumes:
+      - ai_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  qdrant:
+    image: qdrant/qdrant:v1.13.4
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:-}
+    ports:
+      - "6333:6333"   # HTTP
+      - "6334:6334"   # gRPC
+    volumes:
+      - ai_qdrant_data:/qdrant/storage
+    restart: unless-stopped
+
+  embeddings:
+    # Hugging Face Text Embeddings Inference serving BGE-M3 (multilingual, 1024 dims).
+    # First start downloads the model (~2 GB) into the ai_hf_cache volume.
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.5
+    command: ["--model-id", "BAAI/bge-m3", "--port", "80"]
+    ports:
+      - "8081:80"
+    volumes:
+      - ai_hf_cache:/data
+    restart: unless-stopped
+
+  reranker:
+    # Cross-encoder reranker (multilingual). Scores query/document pairs → better top results.
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.5
+    command: ["--model-id", "BAAI/bge-reranker-v2-m3", "--port", "80"]
+    ports:
+      - "8082:80"
+    volumes:
+      - ai_hf_cache:/data
+    restart: unless-stopped
+
+  migrate:
+    <<: *ai-app
+    command: ["sh", "-c", "alembic upgrade head && python -m ai_service.cli setup"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+
+  ai-api:
+    <<: *ai-app
+    command: ["uvicorn", "ai_service.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+    ports:
+      - "8100:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      embeddings:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health/live')"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    stop_grace_period: 60s   # let open SSE streams finish
+
+  ai-worker:
+    <<: *ai-app
+    command: ["python", "-m", "ai_service.workers.main"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      embeddings:
+        condition: service_started
+    stop_grace_period: 60s
+
+volumes:
+  ai_pg_data:
+  ai_redis_data:
+  ai_qdrant_data:
+  ai_hf_cache:

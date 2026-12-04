@@ -1,0 +1,36 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+dist/
+build/
+*.egg-info/
+.DS_Store
+
+# Local docs / design drafts (not shipped)
+docs/
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+Thumbs.db
+
+# Logs, local data, eval outputs
+*.log
+*.sqlite3
+*.db
+evals/results/
+.ipynb_checkpoints/
+
+# Tooling
+.claude/
+.tox/
+.nox/

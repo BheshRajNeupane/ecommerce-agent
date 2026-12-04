@@ -1,0 +1,15 @@
+.env
+.env.*
+.venv
+.git
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ruff_cache
+.mypy_cache
+docs
+tests
+evals
+*.md
+!README.md
+.DS_Store
