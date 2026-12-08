@@ -34,3 +34,4 @@ evals/results/
 .claude/
 .tox/
 .nox/
+logs/
