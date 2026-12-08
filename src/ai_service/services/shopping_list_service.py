@@ -20,6 +20,7 @@ from langchain_core.runnables import Runnable, RunnableLambda
 from ai_service.chains.shopping_list import shopping_list_chain
 from ai_service.core.context import RequestContext
 from ai_service.core.errors import UnprocessableError
+from ai_service.core.flow import flow
 from ai_service.core.logging import get_logger
 from ai_service.rag.loaders import documents_to_text, load_pdf
 from ai_service.rag.query.rewrite import apply_term_map
@@ -67,6 +68,7 @@ class ShoppingListService:
 
     async def plan_from_pdf(self, ctx: RequestContext, data: bytes) -> ShoppingPlan:
         s = get_settings()
+        flow("ShoppingListService.plan_from_pdf", inp=data, next_="rag/loaders.py load_pdf")
         docs = await load_pdf(data, max_bytes=s.upload_max_bytes, max_pages=s.upload_max_pages)
         text = documents_to_text(docs, s.upload_max_chars)
         if not text.strip():
@@ -78,8 +80,13 @@ class ShoppingListService:
 
     async def plan_from_text(self, ctx: RequestContext, text: str) -> ShoppingPlan:
         # redact: phone numbers/emails on quotations never reach the LLM
+        flow("ShoppingListService.plan_from_text", inp=text, next_="security/redaction.py redact → wrap_untrusted")
         document = wrap_untrusted(redact(text), "user_upload")
+        flow("call shopping_list_chain (LLM extract)", inp={"document": document},
+             next_="chains/shopping_list.py → LLM (fast model, strong model if it fails)")
         shopping: ShoppingList = await self.extract_chain.ainvoke({"document": document})
+        flow("shopping_list_chain result", out=shopping,
+             next_=f"plan {len(shopping.items)} item(s), {self.concurrency} at a time → _plan_item")
 
         warnings: list[str] = []
         items = shopping.items
@@ -105,24 +112,37 @@ class ShoppingListService:
             elif p.status == "not_found":
                 warnings.append(f"No products found for {p.item.name}.")
 
-        return ShoppingPlan(
+        plan = ShoppingPlan(
             items=planned, total_budget_npr=shopping.total_budget_npr, notes=shopping.notes, warnings=warnings
         )
+        flow("ShoppingPlan built", out=plan, next_="api/routes/shopping_list.py → JSON response")
+        return plan
 
     async def _plan_item(self, ctx: RequestContext, item: ShoppingItem) -> PlannedItem:
         query = apply_term_map(" ".join(p for p in (item.name, item.attributes) if p))
         budget = unit_budget(item)
+        flow(f"_plan_item '{item.name}'", inp=item,
+             out={"search_query": query, "unit_budget_npr": budget, "category": item.category},
+             next_="retrieval/hybrid.py search (price_max = unit budget)")
         try:
             docs = await self.search_factory(ctx, category=item.category, price_max=budget).ainvoke(query)
             if docs:
-                return PlannedItem(item=item, max_unit_price_npr=budget, status="matched", product_ids=_ids(docs))
+                result = PlannedItem(item=item, max_unit_price_npr=budget, status="matched", product_ids=_ids(docs))
+                flow(f"_plan_item '{item.name}' → matched", out=result, next_="collected into ShoppingPlan")
+                return result
             if budget is not None:
+                flow(f"_plan_item '{item.name}' nothing within budget", note="retry search WITHOUT price cap",
+                     next_="retrieval/hybrid.py search (price_max=None)")
                 relaxed = await self.search_factory(ctx, category=item.category, price_max=None).ainvoke(query)
                 if relaxed:
-                    return PlannedItem(
+                    result = PlannedItem(
                         item=item, max_unit_price_npr=budget, status="above_budget", product_ids=_ids(relaxed)
                     )
+                    flow(f"_plan_item '{item.name}' → above_budget", out=result, next_="collected into ShoppingPlan")
+                    return result
+            flow(f"_plan_item '{item.name}' → not_found", next_="collected into ShoppingPlan")
             return PlannedItem(item=item, max_unit_price_npr=budget, status="not_found")
         except Exception as exc:  # one failing item must not fail the whole plan
             log.warning("shopping_item_failed", item=item.name, error=str(exc))
+            flow(f"_plan_item '{item.name}' → skipped", error=exc, next_="collected into ShoppingPlan")
             return PlannedItem(item=item, max_unit_price_npr=budget, status="skipped")

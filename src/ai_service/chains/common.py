@@ -20,6 +20,9 @@ def prompt(system_prompt_name: str, human_template: str, *, cache: bool = False)
     inside the .md file are never treated as variables. cache=True adds a prompt-cache
     breakpoint (worth it for long system prompts reused on every request).
     """
+    from ai_service.settings import get_settings
+
     text = load_prompt(system_prompt_name)
-    system = cached_system(text) if cache else SystemMessage(content=text)
+    anthropic = get_settings().llm_provider.lower() == "anthropic"  # cache_control blocks are Anthropic-only
+    system = cached_system(text) if cache and anthropic else SystemMessage(content=text)
     return ChatPromptTemplate.from_messages([system, ("human", human_template)])

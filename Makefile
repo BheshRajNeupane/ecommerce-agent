@@ -1,4 +1,4 @@
-.PHONY: help venv install up down logs ps migrate setup api worker test lint fmt typecheck ctx
+.PHONY: help venv install up down logs ps migrate setup api worker test lint fmt typecheck ctx ai-only ai-only-log qdrant-only seed
 
 PY ?= python3.12
 
@@ -14,6 +14,10 @@ help:
 	@echo "test      run unit tests"
 	@echo "lint      ruff check"
 	@echo "ctx       print signed gateway headers for curl testing"
+	@echo "ai-only   run ONLY the AI API (no Nest/frontend/DB/docker) with data-flow console trace"
+	@echo "ai-only-log  same as ai-only, also saves console to logs/flow.log (search with grep)"
+	@echo "qdrant-only  start just the Qdrant container (for QDRANT_URL=http://localhost:6333)"
+	@echo "seed      load demo products/FAQ/reviews into a Qdrant server"
 
 venv:
 	$(PY) -m venv .venv && .venv/bin/pip install -U pip && .venv/bin/pip install -e ".[dev,observability]"
@@ -56,3 +60,15 @@ typecheck:
 
 ctx:
 	.venv/bin/python scripts/sign_ctx.py --user-id u_123 --role customer
+
+ai-only:
+	.venv/bin/uvicorn ai_service.main:app --reload --port 8100 --app-dir src
+
+ai-only-log:
+	mkdir -p logs && .venv/bin/uvicorn ai_service.main:app --reload --port 8100 --app-dir src 2>&1 | tee logs/flow.log
+
+qdrant-only:
+	docker compose up -d qdrant
+
+seed:
+	.venv/bin/python -m ai_service.cli seed-demo

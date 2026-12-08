@@ -23,6 +23,7 @@ from typing import Any
 
 from ai_service.core.context import ROLES, RequestContext
 from ai_service.core.errors import AuthError
+from ai_service.core.flow import flow
 
 CTX_HEADER = "X-Internal-Context"
 SIG_HEADER = "X-Internal-Signature"
@@ -88,7 +89,7 @@ def verify_context(
     if role == "vendor" and not vendor_id:
         raise AuthError("Vendor context requires vendorId.")
 
-    return RequestContext(
+    ctx = RequestContext(
         user_id=user_id,
         role=role,  # type: ignore[arg-type]
         vendor_id=str(vendor_id) if vendor_id else None,
@@ -97,3 +98,6 @@ def verify_context(
         raw_ctx=encoded,
         raw_sig=signature,
     )
+    flow("verify gateway HMAC headers", inp={"X-Internal-Context": encoded, "X-Internal-Signature": "***"},
+         out=ctx, next_="route handler (ctx = who is calling)")
+    return ctx

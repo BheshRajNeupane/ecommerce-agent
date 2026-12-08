@@ -13,6 +13,7 @@ from langchain_core.callbacks import (
 from langchain_core.documents import Document
 from langchain_core.retrievers import BaseRetriever
 from pydantic import ConfigDict
+from ai_service.core.flow import flow
 
 
 class KeywordRetriever(BaseRetriever):
@@ -33,6 +34,7 @@ class KeywordRetriever(BaseRetriever):
         self, query: str, *, run_manager: AsyncCallbackManagerForRetrieverRun
     ) -> list[Document]:
         params = {"q": query, "limit": self.k, "category": self.category, "priceMax": self.price_max}
+        flow("KeywordRetriever (keyword side)", inp=params, next_="tools/nest_client.py GET /internal-ai/search/keyword")
         data = await self.nest.get(
             "/internal-ai/search/keyword", self.ctx, params={k: v for k, v in params.items() if v is not None}
         )
@@ -54,4 +56,5 @@ class KeywordRetriever(BaseRetriever):
                     },
                 )
             )
+        flow("KeywordRetriever result", out=docs, next_="RRF merge with vector side")
         return docs

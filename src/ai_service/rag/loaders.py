@@ -13,6 +13,7 @@ from langchain_core.documents import Document
 from pypdf import PdfReader
 
 from ai_service.core.errors import PayloadTooLargeError, UnprocessableError
+from ai_service.core.flow import flow
 
 PDF_MAGIC = b"%PDF-"
 
@@ -46,11 +47,16 @@ def _load_sync(data: bytes) -> list[Document]:
 
 
 async def load_pdf(data: bytes, *, max_bytes: int, max_pages: int) -> list[Document]:
-    validate_pdf(data, max_bytes=max_bytes, max_pages=max_pages)
-    return await asyncio.to_thread(_load_sync, data)  # parsing is CPU-bound; keep the event loop free
+    pages = validate_pdf(data, max_bytes=max_bytes, max_pages=max_pages)
+    docs = await asyncio.to_thread(_load_sync, data)  # parsing is CPU-bound; keep the event loop free
+    flow("load_pdf (validate + PyPDFLoader)", inp=data, out=docs,
+         note=f"{pages} page(s) validated", next_="rag/loaders.py documents_to_text")
+    return docs
 
 
 def documents_to_text(docs: list[Document], max_chars: int) -> str:
     """Join pages and cap length. Empty result = scanned/image PDF (needs OCR)."""
     text = "\n\n".join(d.page_content.strip() for d in docs if d.page_content.strip())
+    flow("documents_to_text (join pages + cap)", inp=docs, out=text[:max_chars],
+         note=f"cap={max_chars} chars", next_="services/shopping_list_service.py plan_from_text")
     return text[:max_chars]

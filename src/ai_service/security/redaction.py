@@ -5,6 +5,7 @@ need names/addresses (add a recognizer for Nepali phone formats).
 """
 
 import re
+from ai_service.core.flow import flow
 
 _PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+"), "[email]"),
@@ -16,8 +17,11 @@ _PATTERNS: list[tuple[re.Pattern[str], str]] = [
 
 
 def redact(text: str) -> str:
+    original = text
     for pattern, replacement in _PATTERNS:
         text = pattern.sub(replacement, text)
+    flow("redact PII (email/phone/card → [tags])", inp=original, out=text,
+         note="changed" if text != original else "nothing to redact", next_="wrap_untrusted / LLM")
     return text
 
 

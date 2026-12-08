@@ -7,9 +7,10 @@ retry, or the call errors → Opus (stronger, pricier). Most documents never rea
 from functools import lru_cache
 from typing import Any
 
-from langchain_core.runnables import Runnable
+from langchain_core.runnables import Runnable, RunnableLambda
 
 from ai_service.chains.common import PARSE_ERRORS, prompt
+from ai_service.core.flow import flow
 from ai_service.llm.models import get_structured_model
 from ai_service.schemas.shopping_list import ShoppingList
 
@@ -25,5 +26,24 @@ def _extractor(route: str) -> Runnable[dict[str, Any], ShoppingList]:
 
 @lru_cache
 def shopping_list_chain() -> Runnable[dict[str, Any], ShoppingList]:
-    """{"document": str} → ShoppingList."""
-    return _extractor("shopping_list_extract").with_fallbacks([_extractor("shopping_list_extract_strong")])
+    """{"document": str} → ShoppingList.
+
+    Fast model first; strong model if it errors OR returns 0 items (small models sometimes
+    answer with an empty list for a real list). An empty list from the strong model is final.
+    """
+    fast = _extractor("shopping_list_extract")
+    strong = _extractor("shopping_list_extract_strong")
+
+    async def run(inputs: dict[str, Any]) -> ShoppingList:
+        try:
+            result: ShoppingList = await fast.ainvoke(inputs)
+        except Exception as exc:
+            flow("fast extractor failed", error=exc, next_="strong model (shopping_list_extract_strong)")
+            return await strong.ainvoke(inputs)
+        if result.items:
+            return result
+        flow("fast extractor returned 0 items", note="double-check with the strong model",
+             next_="strong model (shopping_list_extract_strong)")
+        return await strong.ainvoke(inputs)
+
+    return RunnableLambda(run)

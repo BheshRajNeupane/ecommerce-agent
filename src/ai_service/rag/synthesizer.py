@@ -9,6 +9,7 @@ from typing import Any
 from langchain_core.runnables import RunnableConfig
 
 from ai_service.chains.answer import rag_answer_chain
+from ai_service.core.flow import flow
 from ai_service.schemas.rag import RagAnswer
 from ai_service.security.redaction import wrap_untrusted
 
@@ -53,9 +54,13 @@ async def synthesize_answer(
     if not chunks:  # nothing retrieved → don't pay for an LLM call to say "not sure"
         return {"answer": NOT_SURE, "citations": [], "confident": False}
 
+    context = build_context(chunks)
+    flow("synthesize_answer", inp={"question": question, "context": context},
+         next_="chains/answer.py rag_answer_chain → LLM (strong model)")
     result: RagAnswer = await rag_answer_chain().ainvoke(
-        {"context": build_context(chunks), "question": question}, config=config
+        {"context": context, "question": question}, config=config
     )
+    flow("rag_answer_chain result", out=result, next_="format citations → caller")
     if not result.confident:
         return {"answer": result.answer or NOT_SURE, "citations": [], "confident": False}
     return {

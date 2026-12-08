@@ -48,6 +48,18 @@ ROUTES: dict[str, Route] = {
 }
 
 
+# LLM_PROVIDER=groq: Claude model in the table above → Groq model (free tier).
+# Strong/reasoning routes → 120b, fast classification/extraction routes → 20b.
+GROQ_MODELS: dict[str, str] = {
+    OPUS: "openai/gpt-oss-120b",
+    HAIKU: "openai/gpt-oss-20b",
+}
+
+
+def groq_model_for(claude_model: str) -> str:
+    return GROQ_MODELS.get(claude_model, "openai/gpt-oss-120b")
+
+
 def get_route(name: str) -> Route:
     try:
         return ROUTES[name]
