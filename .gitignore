@@ -35,3 +35,7 @@ evals/results/
 .tox/
 .nox/
 logs/
+
+# Markdown docs (local only). Prompt templates are loaded at runtime, keep them.
+*.md
+!src/ai_service/prompts/*.md
