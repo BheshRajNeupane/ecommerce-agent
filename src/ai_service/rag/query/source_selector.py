@@ -5,6 +5,7 @@ import re
 
 from ai_service.chains.query import source_selector_chain
 from ai_service.core.logging import get_logger
+from ai_service.core.flow import flow
 from ai_service.rag.query.rewrite import normalise
 from ai_service.schemas.rag import Source, SourceSelection
 from ai_service.settings import get_settings
@@ -33,9 +34,11 @@ def rule_sources(question: str) -> list[Source]:
 
 async def select_sources(question: str, intent: str | None = None) -> list[Source]:
     if ruled := rule_sources(question):
+        flow("select_sources (regex rules, NO LLM)", inp=question, out=ruled, next_="rag/pipeline.py retrieve")
         return ruled
     if intent in ("browse", "gift", "compare", "specific"):
         return ["products"]
+    flow("select_sources (no rule matched → LLM)", inp=question, next_="chains/query.py source_selector_chain")
     try:
         result = await asyncio.wait_for(
             source_selector_chain().ainvoke({"question": question}),
@@ -44,4 +47,6 @@ async def select_sources(question: str, intent: str | None = None) -> list[Sourc
     except TimeoutError:
         log.warning("source_selector_timeout")
         return ["products"]
-    return list(dict.fromkeys(result.sources))  # dedupe, keep order
+    sources = list(dict.fromkeys(result.sources))  # dedupe, keep order
+    flow("select_sources result", out=sources, next_="rag/pipeline.py retrieve")
+    return sources

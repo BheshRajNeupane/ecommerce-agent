@@ -16,6 +16,7 @@ from langchain_core.documents import Document
 from langchain_core.runnables import Runnable, RunnableLambda
 
 from ai_service.retrieval.compat import ContextualCompressionRetriever, EnsembleRetriever
+from ai_service.core.flow import flow
 from ai_service.retrieval.keyword_search import KeywordRetriever
 from ai_service.retrieval.product_retriever import ProductRetriever
 
@@ -26,7 +27,12 @@ VECTOR_WEIGHT = 0.6
 
 
 def _top_k(k: int) -> RunnableLambda[list[Document], list[Document]]:
-    return RunnableLambda(lambda docs: list(docs)[:k])
+    def take(docs: list[Document]) -> list[Document]:
+        top = list(docs)[:k]
+        flow(f"hybrid search final top_k={k}", inp=docs, out=top, next_="caller (tool / shopping list service)")
+        return top
+
+    return RunnableLambda(take)
 
 def build_product_search(
     ctx: Any,
@@ -39,18 +45,25 @@ def build_product_search(
     price_min: int | None = None,
 ) -> Runnable[str, list[Document]]:
     """Return a runnable: query (str) → ranked product Documents (metadata has product_id)."""
+    reranker = getattr(deps, "reranker", None)
+    flow("build_product_search", inp={"k": k, "candidates": candidates, "category": category,
+                                      "price_max": price_max, "price_min": price_min},
+         out={"keyword_side": deps.nest is not None, "vector_side": True, "reranker": reranker is not None},
+         next_="query str → retrievers (keyword via Nest + vector via Qdrant) → RRF merge → rerank → top k")
     vector = ProductRetriever(
         client=deps.qdrant, embedder=deps.embedder, k=candidates,
         category=category, price_max=price_max, price_min=price_min,
     )
-    keyword = KeywordRetriever(nest=deps.nest, ctx=ctx, k=candidates, category=category, price_max=price_max)
+    if deps.nest is None:
+        # AI-only test mode (NEST_ENABLED=false): no Typesense keyword side, vector search only
+        merged: Runnable[str, list[Document]] = vector
+    else:
+        keyword = KeywordRetriever(nest=deps.nest, ctx=ctx, k=candidates, category=category, price_max=price_max)
+        ensemble = EnsembleRetriever(
+            retrievers=[keyword, vector], weights=[KEYWORD_WEIGHT, VECTOR_WEIGHT], id_key="product_id"
+        )
+        merged = ensemble.with_fallbacks([vector])  # keyword side failing must not kill search
 
-    ensemble = EnsembleRetriever(
-        retrievers=[keyword, vector], weights=[KEYWORD_WEIGHT, VECTOR_WEIGHT], id_key="product_id"
-    )
-    merged = ensemble.with_fallbacks([vector])  # keyword side failing must not kill search
-
-    reranker = getattr(deps, "reranker", None)
     if reranker is None:
         return merged | _top_k(k)
 

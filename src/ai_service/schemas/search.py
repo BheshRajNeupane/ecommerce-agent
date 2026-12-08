@@ -12,7 +12,10 @@ class SearchRequest(BaseModel):
 
     query: str = Field(min_length=1, max_length=200)
     limit: int = Field(default=20, ge=1, le=50)
-    filters: dict[str, Any] = Field(default_factory=dict)
+    filters: dict[str, Any] = Field(
+        default_factory=dict,
+        description='Optional explicit filters: {"category": "shoes", "price_min": 1000, "price_max": 4500}',
+    )
 
 
 class ParsedQuery(BaseModel):

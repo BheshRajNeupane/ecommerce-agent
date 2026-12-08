@@ -15,6 +15,7 @@ from langchain_core.retrievers import BaseRetriever
 from pydantic import ConfigDict
 
 from ai_service.retrieval.filters import product_filter
+from ai_service.core.flow import flow
 from ai_service.retrieval.vector_search import search
 
 # Payload fields that are safe and useful to pass on as metadata
@@ -43,6 +44,9 @@ class ProductRetriever(BaseRetriever):
     async def _aget_relevant_documents(
         self, query: str, *, run_manager: AsyncCallbackManagerForRetrieverRun
     ) -> list[Document]:
+        flow("ProductRetriever (vector side)", inp=query,
+             note=f"filters: category={self.category} price_max={self.price_max} price_min={self.price_min}",
+             next_="rag/embeddings.py aembed_query → retrieval/vector_search.py search")
         vector = await self.embedder.aembed_query(query)
         hits = await search(
             self.client,
@@ -64,4 +68,5 @@ class ProductRetriever(BaseRetriever):
             metadata["score"] = hit["score"]
             metadata["retriever"] = "vector"
             docs.append(Document(page_content=str(payload.get("text") or payload.get("title") or ""), metadata=metadata))
+        flow("ProductRetriever result", out=docs, note=f"{len(docs)} hit(s)", next_="RRF merge / rerank / top_k")
         return docs

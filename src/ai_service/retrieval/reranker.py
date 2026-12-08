@@ -13,6 +13,7 @@ import httpx
 from langchain_core.callbacks import Callbacks
 from langchain_core.documents import BaseDocumentCompressor, Document
 from pydantic import PrivateAttr
+from ai_service.core.flow import flow
 
 
 class TEIRerankCompressor(BaseDocumentCompressor):
@@ -44,6 +45,9 @@ class TEIRerankCompressor(BaseDocumentCompressor):
         )
         resp.raise_for_status()
         ranked = sorted(resp.json(), key=lambda r: r["score"], reverse=True)[: self.top_n]
+        flow("TEI cross-encoder rerank", inp={"query": query, "documents": len(documents)},
+             out=[{"index": r["index"], "score": round(float(r["score"]), 3)} for r in ranked[:5]],
+             next_="reordered Documents → top_k")
         return [
             Document(
                 page_content=documents[r["index"]].page_content,
