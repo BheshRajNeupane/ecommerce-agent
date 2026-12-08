@@ -8,6 +8,7 @@ from langchain_core.tools import ToolException, tool
 from pydantic import BaseModel, ConfigDict, Field
 
 from ai_service.rag.query.rewrite import apply_term_map
+from ai_service.core.flow import flow
 from ai_service.retrieval.hybrid import build_product_search
 from ai_service.security.redaction import wrap_untrusted
 from ai_service.tools.base import compact, ctx_from_config, emit_ui_event, nest_call
@@ -34,6 +35,8 @@ async def search_products(
     Use for any product discovery request. Returns up to 8 products (product_id, title,
     vendor, rating, category). Prices are not included; the app shows live prices on cards."""
     ctx = ctx_from_config(config)
+    flow("TOOL search_products", inp={"query": query, "max_price_npr": max_price_npr, "category": category},
+         next_="retrieval/hybrid.py build_product_search")
     search = build_product_search(ctx, get_tool_deps(), k=8, category=category, price_max=max_price_npr)
     docs = await search.ainvoke(apply_term_map(query), config=config)  # same callbacks/tracing as the agent
     items = compact(
@@ -42,6 +45,7 @@ async def search_products(
     )
     if items:
         emit_ui_event("products", {"product_ids": [i["product_id"] for i in items if "product_id" in i]})
+    flow("TOOL search_products result", out=items, next_="ToolMessage → back to the agent LLM")
     return items
 
 

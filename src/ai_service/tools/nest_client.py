@@ -11,6 +11,7 @@ from typing import Any
 import httpx
 
 from ai_service.core.context import RequestContext
+from ai_service.core.flow import flow
 from ai_service.security.gateway_auth import CTX_HEADER, SIG_HEADER
 
 
@@ -42,11 +43,15 @@ class NestClient:
         return {CTX_HEADER: ctx.raw_ctx, SIG_HEADER: ctx.raw_sig, "X-Trace-Id": ctx.trace_id}
 
     async def _request(self, method: str, path: str, ctx: RequestContext, **kwargs: Any) -> Any:
+        flow(f"Nest {method} {path}", inp=kwargs.get("params") or kwargs.get("json"),
+             next_="Nest backend /internal-ai/* (HTTP)")
         try:
             resp = await self._client.request(method, path, headers=self._headers(ctx), **kwargs)
         except httpx.TimeoutException as exc:
+            flow(f"Nest {method} {path}", error="timeout", next_="caller fallback")
             raise NestUnavailable("Nest timed out") from exc
         except httpx.HTTPError as exc:
+            flow(f"Nest {method} {path}", error=exc, next_="caller fallback")
             raise NestUnavailable(f"Nest unreachable: {type(exc).__name__}") from exc
 
         if resp.status_code == 404:
@@ -57,7 +62,9 @@ class NestClient:
             raise NestUnavailable("Nest error", resp.status_code)
         if resp.status_code >= 400:
             raise NestError(resp.text[:200], resp.status_code)
-        return resp.json() if resp.content else None
+        data = resp.json() if resp.content else None
+        flow(f"Nest {method} {path} → {resp.status_code}", out=data, next_="caller")
+        return data
 
     async def get(self, path: str, ctx: RequestContext, params: dict[str, Any] | None = None) -> Any:
         return await self._request("GET", path, ctx, params=params)
