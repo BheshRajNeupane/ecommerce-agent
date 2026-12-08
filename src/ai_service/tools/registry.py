@@ -22,12 +22,23 @@ from ai_service.tools.customer.product_tools import (
 )
 from ai_service.tools.customer.support_tools import create_support_ticket, faq_lookup
 
+# Tools that call Nest's /internal-ai/* API. In AI-only mode (NEST_ENABLED=false) they can't run.
+NEEDS_NEST = frozenset({
+    "get_product_details", "compare_vendor_offers", "get_product_reviews",
+    "get_my_orders", "track_shipment", "prepare_cancel_order", "prepare_add_to_cart",
+    "create_support_ticket",
+})
+
 
 def _harden(tools: list[BaseTool]) -> tuple[BaseTool, ...]:
-    """ToolException → returned to the model as the tool result (it can apologise or retry),
-    instead of crashing the whole agent run."""
+    """Errors go back to the model as the tool result (it can apologise, fix args or retry)
+    instead of crashing the whole agent run:
+    - handle_tool_error: ToolException raised inside a tool
+    - handle_validation_error: the model sent arguments that don't match the schema
+    """
     for t in tools:
         t.handle_tool_error = True
+        t.handle_validation_error = True
     return tuple(tools)
 
 
@@ -67,3 +78,12 @@ def tools_for_role(role: str) -> tuple[BaseTool, ...]:
     if role == "admin":
         return admin_tools()
     raise ValueError(f"Unknown role: {role}")
+
+
+def available_tools(role: str, *, nest_enabled: bool) -> tuple[BaseTool, ...]:
+    """Only offer tools that can actually run here. A model shown a tool that always fails
+    wastes a turn and confuses the shopper."""
+    tools = tools_for_role(role)
+    if nest_enabled:
+        return tools
+    return tuple(t for t in tools if t.name not in NEEDS_NEST)
