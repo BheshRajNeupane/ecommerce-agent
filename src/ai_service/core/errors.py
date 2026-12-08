@@ -47,6 +47,11 @@ class RateLimitedError(AppError):
     code = "rate_limited"
 
 
+class LLMNotConfiguredError(AppError):
+    status_code = 503
+    code = "llm_not_configured"
+
+
 class UpstreamError(AppError):
     status_code = 502
     code = "upstream_error"
@@ -55,6 +60,9 @@ class UpstreamError(AppError):
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(_: Request, exc: AppError) -> JSONResponse:
+        from ai_service.core.flow import flow
+
+        flow(f"AppError {exc.status_code} {exc.code}", error=exc.message, next_="JSON error response")
         return JSONResponse(
             status_code=exc.status_code,
             content={"error": {"code": exc.code, "message": exc.message}},
@@ -62,6 +70,9 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def _unhandled(_: Request, exc: Exception) -> JSONResponse:
+        from ai_service.core.flow import flow
+
+        flow("UNHANDLED ERROR", error=exc, next_="500 JSON response (full traceback in log below)")
         log.exception("unhandled_error", error=str(exc))
         return JSONResponse(
             status_code=500,
