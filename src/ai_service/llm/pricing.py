@@ -24,6 +24,9 @@ class Price:
 PRICES: dict[str, Price] = {
     "claude-opus-5-5": Price(input=4.00, output=20.00, cache_read=0.20, cache_write=5.00),
     "claude-haiku-5-5": Price(input=0.10, output=0.50, cache_read=0.01, cache_write=0.125),
+    # Groq free tier = $0. Set paid-tier prices here if you upgrade.
+    "openai/gpt-oss-120b": Price(input=0.0, output=0.0, cache_read=0.0, cache_write=0.0),
+    "openai/gpt-oss-20b": Price(input=0.0, output=0.0, cache_read=0.0, cache_write=0.0),
 }
 
 _warned: set[str] = set()

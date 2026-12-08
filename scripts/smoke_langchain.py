@@ -40,7 +40,7 @@ async def smoke_llm() -> None:
 
 async def smoke_understand() -> None:
     for q in ["nike shoes", "red party dress under 3000", "gift for my dad who likes trekking", "samsng phone below 25k"]:
-        print(f"{q!r:45} →", (await understand_query(q)).model_dump(exclude_none=True))
+        print(f"{q!r:45} →", (  await understand_query(q)).model_dump(exclude_none=True))
 
 
 async def smoke_rewrite() -> None:
