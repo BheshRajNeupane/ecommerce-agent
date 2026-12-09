@@ -21,6 +21,8 @@ from ai_service.chains.shopping_list import shopping_list_chain
 from ai_service.core.context import RequestContext
 from ai_service.core.errors import UnprocessableError
 from ai_service.core.logging import get_logger
+from ai_service.observability.tracing import LangfuseTracer, get_tracer
+from ai_service.prompts.registry import prompt_version
 from ai_service.rag.loaders import documents_to_text, load_pdf
 from ai_service.rag.query.rewrite import apply_term_map
 from ai_service.retrieval.hybrid import build_product_search
@@ -56,8 +58,10 @@ class ShoppingListService:
         search_factory: SearchFactory | None = None,
         max_items: int = 20,
         concurrency: int = 4,
+        tracer: LangfuseTracer | None = None,
     ) -> None:
         self.deps = deps
+        self.tracer = tracer or get_tracer()
         self.extract_chain = extract_chain or shopping_list_chain()
         self.search_factory = search_factory or (
             lambda ctx, **filters: build_product_search(ctx, self.deps, k=PRODUCTS_PER_ITEM, **filters)
@@ -79,7 +83,17 @@ class ShoppingListService:
     async def plan_from_text(self, ctx: RequestContext, text: str) -> ShoppingPlan:
         # redact: phone numbers/emails on quotations never reach the LLM
         document = wrap_untrusted(redact(text), "user_upload")
-        shopping: ShoppingList = await self.extract_chain.ainvoke({"document": document})
+        # tracer.langchain_config() adds the Langfuse handler (no-op if tracing is off): the extract
+        # LLM call, its retry and the Opus fallback all show up as child observations.
+        shopping: ShoppingList = await self.extract_chain.ainvoke(
+            {"document": document}, config=self.tracer.langchain_config(
+                run_name="extract_shopping_list",
+                metadata={
+                    "prompt_name": "shopping_list_extract",
+                    "prompt_version": prompt_version("shopping_list_extract"),
+                },
+            )
+        )
 
         warnings: list[str] = []
         items = shopping.items
@@ -94,7 +108,7 @@ class ShoppingListService:
 
         # LCEL batch: runs items concurrently, at most `concurrency` at a time
         planned: list[PlannedItem] = await RunnableLambda(plan_one).abatch(
-            items, config={"max_concurrency": self.concurrency}
+            items, config=self.tracer.langchain_config(max_concurrency=self.concurrency, run_name="plan_item")
         )
 
         for p in planned:

@@ -1,4 +1,4 @@
-.PHONY: help venv install up down logs ps migrate setup api worker test lint fmt typecheck ctx
+.PHONY: langfuse-env langfuse-up langfuse-down langfuse-logs help venv install up down logs ps migrate setup api worker test lint fmt typecheck ctx
 
 PY ?= python3.12
 
@@ -14,6 +14,9 @@ help:
 	@echo "test      run unit tests"
 	@echo "lint      ruff check"
 	@echo "ctx       print signed gateway headers for curl testing"
+	@echo "langfuse-env   generate self-hosted Langfuse secrets + keys (once)"
+	@echo "langfuse-up    start self-hosted Langfuse (http://localhost:3001)"
+	@echo "langfuse-down  stop Langfuse (data kept)"
 
 venv:
 	$(PY) -m venv .venv && .venv/bin/pip install -U pip && .venv/bin/pip install -e ".[dev,observability]"
@@ -56,3 +59,20 @@ typecheck:
 
 ctx:
 	.venv/bin/python scripts/sign_ctx.py --user-id u_123 --role customer
+
+# --- Self-hosted Langfuse (tracing) ---
+LANGFUSE_COMPOSE = docker compose -p langfuse -f docker-compose.langfuse.yml --env-file .env.langfuse
+
+langfuse-env:
+	./scripts/langfuse_env.sh
+
+langfuse-up:
+	@test -f .env.langfuse || ./scripts/langfuse_env.sh
+	$(LANGFUSE_COMPOSE) up -d
+	@echo "Langfuse starting: http://localhost:3001 (first boot runs migrations, ~1-2 min)"
+
+langfuse-down:
+	$(LANGFUSE_COMPOSE) down
+
+langfuse-logs:
+	$(LANGFUSE_COMPOSE) logs -f langfuse-web langfuse-worker
