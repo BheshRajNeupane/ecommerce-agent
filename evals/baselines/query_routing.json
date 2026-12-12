@@ -1,0 +1,12 @@
+{
+  "run_id": "20261212T042158Z",
+  "cases": 28,
+  "metrics": {
+    "no_over_routing": 0.8929,
+    "no_under_routing": 1.0,
+    "routing_accuracy": 0.8929,
+    "term_map_accuracy": 1.0,
+    "error_rate": 0.0,
+    "no_error_rate": 1.0
+  }
+}
