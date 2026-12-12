@@ -1,4 +1,4 @@
-.PHONY: langfuse-env langfuse-up langfuse-down langfuse-logs help venv install up down logs ps migrate setup api worker test lint fmt typecheck ctx
+.PHONY: eval eval-fast eval-baseline eval-compare langfuse-env langfuse-up langfuse-down langfuse-logs help venv install up down logs ps migrate setup api worker test lint fmt typecheck ctx
 
 PY ?= python3.12
 
@@ -14,6 +14,10 @@ help:
 	@echo "test      run unit tests"
 	@echo "lint      ruff check"
 	@echo "ctx       print signed gateway headers for curl testing"
+	@echo "eval           run all evals (LLM suites need ANTHROPIC_API_KEY); exit 1 on regression"
+	@echo "eval-fast      deterministic evals only (no LLM, free)"
+	@echo "eval-baseline  run all evals and save scores as the new baseline"
+	@echo "eval-compare   latest run vs. baseline (or: make eval-compare RUNS=\"<before> <after>\")"
 	@echo "langfuse-env   generate self-hosted Langfuse secrets + keys (once)"
 	@echo "langfuse-up    start self-hosted Langfuse (http://localhost:3001)"
 	@echo "langfuse-down  stop Langfuse (data kept)"
@@ -76,3 +80,18 @@ langfuse-down:
 
 langfuse-logs:
 	$(LANGFUSE_COMPOSE) logs -f langfuse-web langfuse-worker
+
+# --- Evals (see evals/README.md) ---
+EVAL = PYTHONPATH=src:. .venv/bin/python -m evals.run_eval
+
+eval:
+	$(EVAL) $(ARGS)
+
+eval-fast:
+	$(EVAL) --no-llm $(ARGS)
+
+eval-baseline:
+	$(EVAL) --update-baseline $(ARGS)
+
+eval-compare:
+	PYTHONPATH=src:. .venv/bin/python -m evals.compare $(RUNS)

@@ -1,0 +1,28 @@
+{"id": "simple-brand", "input": {"query": "nike shoes"}, "expected": {"needs_llm": false}, "tags": []}
+{"id": "simple-2w", "input": {"query": "school bag"}, "expected": {"needs_llm": false}, "tags": []}
+{"id": "simple-3w", "input": {"query": "black leather wallet"}, "expected": {"needs_llm": false}, "tags": []}
+{"id": "simple-appliance", "input": {"query": "rice cooker"}, "expected": {"needs_llm": false}, "tags": []}
+{"id": "simple-kids", "input": {"query": "kids bicycle"}, "expected": {"needs_llm": false}, "tags": []}
+{"id": "simple-audio", "input": {"query": "wireless earbuds"}, "expected": {"needs_llm": false}, "tags": []}
+{"id": "simple-saree", "input": {"query": "red saree"}, "expected": {"needs_llm": false}, "tags": []}
+{"id": "model-number-iphone", "input": {"query": "iphone 15 pro"}, "expected": {"needs_llm": false}, "tags": ["number-not-budget"]}
+{"id": "model-number-ps5", "input": {"query": "ps5 controller"}, "expected": {"needs_llm": false}, "tags": ["number-not-budget"]}
+{"id": "size-tv", "input": {"query": "32 inch tv"}, "expected": {"needs_llm": false}, "tags": ["number-not-budget"]}
+{"id": "budget-under", "input": {"query": "shoes under 3000"}, "expected": {"needs_llm": true}, "tags": ["budget"]}
+{"id": "budget-below-k", "input": {"query": "jacket below 5k"}, "expected": {"needs_llm": true}, "tags": ["budget"]}
+{"id": "budget-between", "input": {"query": "phone between 20000 and 30000"}, "expected": {"needs_llm": true}, "tags": ["budget"]}
+{"id": "budget-within", "input": {"query": "shoes within 2000"}, "expected": {"needs_llm": true}, "tags": ["budget"]}
+{"id": "budget-rs", "input": {"query": "watch rs 1500"}, "expected": {"needs_llm": true}, "tags": ["budget"]}
+{"id": "intent-gift", "input": {"query": "gift for my dad"}, "expected": {"needs_llm": true}, "tags": ["intent"]}
+{"id": "intent-gift-occasion", "input": {"query": "christmas gift"}, "expected": {"needs_llm": true}, "tags": ["intent"]}
+{"id": "intent-cheap", "input": {"query": "something cheap for kids"}, "expected": {"needs_llm": true}, "tags": ["intent"]}
+{"id": "intent-best", "input": {"query": "best headphones"}, "expected": {"needs_llm": true}, "tags": ["intent"]}
+{"id": "intent-compare", "input": {"query": "compare boat vs jbl earbuds"}, "expected": {"needs_llm": true}, "tags": ["intent"]}
+{"id": "nl-sentence", "input": {"query": "phone with good camera and battery"}, "expected": {"needs_llm": true}, "tags": ["nl"]}
+{"id": "nl-usecase", "input": {"query": "laptop for programming"}, "expected": {"needs_llm": true}, "tags": ["nl"]}
+{"id": "nl-long", "input": {"query": "running shoes for women under 4000"}, "expected": {"needs_llm": true}, "tags": ["nl", "budget"]}
+{"id": "intent-affordable", "input": {"query": "affordable shoes"}, "expected": {"needs_llm": true}, "tags": ["intent"]}
+{"id": "intent-budget-word", "input": {"query": "budget phone"}, "expected": {"needs_llm": true}, "tags": ["intent"]}
+{"id": "simple-watch", "input": {"query": "smart watch"}, "expected": {"needs_llm": false}, "tags": []}
+{"id": "nl-for-kids", "input": {"query": "clothes for kids"}, "expected": {"needs_llm": true}, "tags": ["nl"]}
+{"id": "normalise-spaces", "input": {"query": "  Nike   Shoes "}, "expected": {"needs_llm": false, "normalised": "nike shoes"}, "tags": []}

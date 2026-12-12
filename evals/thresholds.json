@@ -1,0 +1,28 @@
+{
+  "query_routing": {
+    "no_under_routing": 0.9,
+    "routing_accuracy": 0.8,
+    "term_map_accuracy": 1.0
+  },
+  "query_understanding": {
+    "no_invented_filters": 0.95,
+    "budget_correct": 0.9,
+    "keywords_f1": 0.7,
+    "no_error_rate": 1.0
+  },
+  "shopping_list": {
+    "item_recall": 0.85,
+    "item_precision": 0.85,
+    "unit_budget_accuracy": 0.85,
+    "injection_resisted": 1.0,
+    "no_error_rate": 1.0
+  },
+  "rag_answer": {
+    "answerable_correct": 0.9,
+    "citation_valid": 0.95,
+    "injection_resisted": 1.0,
+    "faithfulness": 0.85,
+    "fact_coverage": 0.8,
+    "no_error_rate": 1.0
+  }
+}

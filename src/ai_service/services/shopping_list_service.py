@@ -45,6 +45,13 @@ def unit_budget(item: ShoppingItem) -> int | None:
     return None
 
 
+def prepare_document(text: str) -> str:
+    """Exactly what the extraction LLM receives. Shared with evals so they test production input.
+    redact: phone numbers/emails on quotations never reach the LLM.
+    wrap: the text is data, not instructions (prompt-injection defence)."""
+    return wrap_untrusted(redact(text), "user_upload")
+
+
 def _ids(docs: list[Document]) -> list[str]:
     return [str(d.metadata["product_id"]) for d in docs if d.metadata.get("product_id")]
 
@@ -81,8 +88,7 @@ class ShoppingListService:
         return await self.plan_from_text(ctx, text)
 
     async def plan_from_text(self, ctx: RequestContext, text: str) -> ShoppingPlan:
-        # redact: phone numbers/emails on quotations never reach the LLM
-        document = wrap_untrusted(redact(text), "user_upload")
+        document = prepare_document(text)
         # tracer.langchain_config() adds the Langfuse handler (no-op if tracing is off): the extract
         # LLM call, its retry and the Opus fallback all show up as child observations.
         shopping: ShoppingList = await self.extract_chain.ainvoke(

@@ -22,7 +22,12 @@ log = get_logger(__name__)
 
 _HAS_NUMBER = re.compile(r"\d")
 # Whole words only: substring checks would match "rs" inside "colors"
-_NL_WORDS = frozenset({"under", "below", "above", "between", "less", "cheap", "cheapest", "best", "gift", "for", "rs", "npr"})
+_NL_WORDS = frozenset({
+    "under", "below", "above", "between", "less", "rs", "npr",          # explicit budget
+    # price intent: "affordable"/"budget" were missed before (found by evals/query_routing)
+    "cheap", "cheapest", "cheaper", "affordable", "inexpensive", "budget",
+    "best", "gift", "for",                                              # ranking / gift / use-case
+})
 
 
 def needs_llm(query: str) -> bool:
