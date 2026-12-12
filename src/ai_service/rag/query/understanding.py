@@ -9,6 +9,8 @@ import hashlib
 import re
 from typing import Any
 
+from langchain_core.runnables import RunnableConfig
+
 from ai_service.chains.query import understanding_chain
 from ai_service.core.logging import get_logger
 from ai_service.prompts.registry import prompt_version
@@ -38,7 +40,10 @@ def _cache_key(query: str) -> str:
     return f"qu:{prompt_version('query_understanding')}:{digest}"  # new prompt → new cache
 
 
-async def understand_query(query: str, redis: Any | None = None) -> ParsedQuery:
+async def understand_query(
+    query: str, redis: Any | None = None, *, config: RunnableConfig | None = None
+) -> ParsedQuery:
+    """config: pass callbacks (e.g. Langfuse) so the LLM call is traced."""
     norm = normalise(query)
     mapped = apply_term_map(norm)
     fallback = ParsedQuery(keywords=mapped)
@@ -54,9 +59,19 @@ async def understand_query(query: str, redis: Any | None = None) -> ParsedQuery:
             log.warning("query_cache_read_failed", error=str(exc))
 
     settings = get_settings()
+    # prompt name/version on the generation → compare prompt changes in Langfuse
+    config = {
+        **(config or {}),
+        "metadata": {
+            **(config or {}).get("metadata", {}),
+            "prompt_name": "query_understanding",
+            "prompt_version": prompt_version("query_understanding"),
+        },
+    }
     try:
         parsed = await asyncio.wait_for(
-            understanding_chain().ainvoke({"query": mapped}), timeout=settings.query_llm_timeout_s
+            understanding_chain().ainvoke({"query": mapped}, config=config),
+            timeout=settings.query_llm_timeout_s,
         )
     except TimeoutError:
         log.warning("query_understanding_timeout")

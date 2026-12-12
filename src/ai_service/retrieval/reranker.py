@@ -14,6 +14,8 @@ from langchain_core.callbacks import Callbacks
 from langchain_core.documents import BaseDocumentCompressor, Document
 from pydantic import PrivateAttr
 
+from ai_service.observability.tracing import get_tracer
+
 
 class TEIRerankCompressor(BaseDocumentCompressor):
     base_url: str
@@ -38,12 +40,26 @@ class TEIRerankCompressor(BaseDocumentCompressor):
     ) -> Sequence[Document]:
         if not documents:
             return []
-        resp = await self._get_client().post(
-            "/rerank",
-            json={"query": query, "texts": [d.page_content[: self.max_chars] for d in documents], "truncate": True},
-        )
-        resp.raise_for_status()
-        ranked = sorted(resp.json(), key=lambda r: r["score"], reverse=True)[: self.top_n]
+        with get_tracer().trace_step(
+            "rerank",
+            input={"query": query, "candidates": len(documents)},
+            metadata={"reranker": "tei", "top_n": self.top_n},
+        ) as step:
+            resp = await self._get_client().post(
+                "/rerank",
+                json={"query": query, "texts": [d.page_content[: self.max_chars] for d in documents], "truncate": True},
+            )
+            resp.raise_for_status()
+            ranked = sorted(resp.json(), key=lambda r: r["score"], reverse=True)[: self.top_n]
+            step.set_output(
+                {
+                    "returned": len(ranked),
+                    "top": [
+                        {"product_id": documents[r["index"]].metadata.get("product_id"), "score": round(float(r["score"]), 4)}
+                        for r in ranked[:5]
+                    ],
+                }
+            )
         return [
             Document(
                 page_content=documents[r["index"]].page_content,

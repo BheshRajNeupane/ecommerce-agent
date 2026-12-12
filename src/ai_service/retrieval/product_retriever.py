@@ -14,6 +14,7 @@ from langchain_core.documents import Document
 from langchain_core.retrievers import BaseRetriever
 from pydantic import ConfigDict
 
+from ai_service.observability.tracing import get_tracer
 from ai_service.retrieval.filters import product_filter
 from ai_service.retrieval.vector_search import search
 
@@ -43,7 +44,14 @@ class ProductRetriever(BaseRetriever):
     async def _aget_relevant_documents(
         self, query: str, *, run_manager: AsyncCallbackManagerForRetrieverRun
     ) -> list[Document]:
-        vector = await self.embedder.aembed_query(query)
+        # separate observation: embedding latency vs. vector search latency
+        with get_tracer().trace_step(
+            "embed_query",
+            as_type="embedding",
+            input={"chars": len(query)},
+            model=getattr(self.embedder, "model_name", None) or type(self.embedder).__name__,
+        ):
+            vector = await self.embedder.aembed_query(query)
         hits = await search(
             self.client,
             self.collection,

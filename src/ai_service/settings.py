@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -53,10 +53,14 @@ class Settings(BaseSettings):
     query_llm_timeout_s: float = 3.0       # max wait for query understanding/rewrite before falling back
     query_cache_ttl_s: int = 86_400
 
-    # Optional tracing
+    # Optional tracing (Langfuse). Off when keys are empty or LANGFUSE_ENABLED=false.
+    langfuse_enabled: bool = True              # kill switch without removing keys
     langfuse_public_key: str | None = None
     langfuse_secret_key: SecretStr | None = None
     langfuse_host: str | None = None
+    langfuse_sample_rate: float = Field(default=1.0, ge=0.0, le=1.0)  # e.g. 0.2 in prod at high volume
+    langfuse_timeout_s: int = 5               # export timeout (background thread, not request path)
+    langfuse_flush_interval_s: float = 5.0
 
     @property
     def sqlalchemy_url(self) -> str:
