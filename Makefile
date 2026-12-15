@@ -1,4 +1,4 @@
-.PHONY: eval eval-fast eval-baseline eval-compare langfuse-env langfuse-up langfuse-down langfuse-logs help venv install up down logs ps migrate setup api worker test lint fmt typecheck ctx
+.PHONY: eval eval-fast eval-baseline eval-ragas eval-compare langfuse-env langfuse-up langfuse-down langfuse-logs help venv install up down logs ps migrate setup api worker test lint fmt typecheck ctx
 
 PY ?= python3.12
 
@@ -17,13 +17,14 @@ help:
 	@echo "eval           run all evals (LLM suites need ANTHROPIC_API_KEY); exit 1 on regression"
 	@echo "eval-fast      deterministic evals only (no LLM, free)"
 	@echo "eval-baseline  run all evals and save scores as the new baseline"
+	@echo "eval-ragas     RAGAS suite only (faithfulness, relevancy, factual correctness, context P/R)"
 	@echo "eval-compare   latest run vs. baseline (or: make eval-compare RUNS=\"<before> <after>\")"
 	@echo "langfuse-env   generate self-hosted Langfuse secrets + keys (once)"
 	@echo "langfuse-up    start self-hosted Langfuse (http://localhost:3001)"
 	@echo "langfuse-down  stop Langfuse (data kept)"
 
 venv:
-	$(PY) -m venv .venv && .venv/bin/pip install -U pip && .venv/bin/pip install -e ".[dev,observability]"
+	$(PY) -m venv .venv && .venv/bin/pip install -U pip && .venv/bin/pip install -e ".[dev,observability,eval]"
 
 up:
 	docker compose up -d --build
@@ -92,6 +93,9 @@ eval-fast:
 
 eval-baseline:
 	$(EVAL) --update-baseline $(ARGS)
+
+eval-ragas:
+	$(EVAL) --suite ragas_rag $(ARGS)
 
 eval-compare:
 	PYTHONPATH=src:. .venv/bin/python -m evals.compare $(RUNS)

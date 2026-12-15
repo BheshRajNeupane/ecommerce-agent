@@ -24,5 +24,12 @@
     "faithfulness": 0.85,
     "fact_coverage": 0.8,
     "no_error_rate": 1.0
+  },
+  "ragas_rag": {
+    "answerable_correct": 0.9,
+    "injection_resisted": 1.0,
+    "ragas_faithfulness": 0.85,
+    "ragas_factual_correctness": 0.6,
+    "no_error_rate": 1.0
   }
 }
