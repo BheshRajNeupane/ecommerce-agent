@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import sys
 import time
 from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass, field
@@ -31,7 +32,6 @@ from ai_service.observability.tracing import LangfuseTracer
 from evals.metrics import mean, percentile
 
 EVALS_DIR = Path(__file__).resolve().parent
-DATASETS_DIR = EVALS_DIR / "datasets"
 BASELINES_DIR = EVALS_DIR / "baselines"
 RESULTS_DIR = EVALS_DIR / "results"
 THRESHOLDS_FILE = EVALS_DIR / "thresholds.json"
@@ -77,12 +77,17 @@ class Suite(ABC):
     """One evaluated capability. Subclasses define the dataset and how to score one case."""
 
     name: str
-    dataset: str  # file name in evals/datasets/
+    dataset: str  # file name in <folder of the suite module>/datasets/ (e.g. evals/ragas/datasets/)
     requires_llm: bool = False
     description: str = ""
 
+    @property
+    def dataset_path(self) -> Path:
+        module_file = sys.modules[type(self).__module__].__file__
+        return Path(module_file or ".").resolve().parent / "datasets" / self.dataset
+
     def load_cases(self) -> list[Case]:
-        path = DATASETS_DIR / self.dataset
+        path = self.dataset_path
         cases: list[Case] = []
         for line_no, line in enumerate(path.read_text().splitlines(), start=1):
             if not line.strip() or line.lstrip().startswith("//"):

@@ -29,7 +29,7 @@ from evals.core import (
     save_baseline,
     write_report,
 )
-from evals.suites import all_suites
+from evals.registry import all_suites
 
 
 def _parse() -> argparse.Namespace:
