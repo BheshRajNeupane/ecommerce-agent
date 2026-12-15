@@ -38,6 +38,7 @@ Outputs:
 | `query_understanding` | `understanding_chain` (Haiku) | yes | wrong filters; **invented** budgets/brands/colours, which silently hide products |
 | `shopping_list` | `shopping_list_chain` + `prepare_document` | yes | missed or hallucinated items, quantity errors, line-vs-unit budget mistakes (scored with the service's real `unit_budget()`), prompt injection |
 | `rag_answer` | `synthesize_answer` with **fixed** sources | yes + judge | answering when it should say "not sure" (and the reverse), bad citations, injected review text, unfaithful claims, missing facts |
+| `ragas_rag` | `synthesize_answer` (fixed sources, or **live** Qdrant retrieval) | yes + RAGAS | standard RAGAS scores: unfaithful or off-topic answers, answers that disagree with the reference, and (live cases) retrieval that ranks badly or misses facts |
 
 Retrieval quality (precision@k, recall@k, MRR, nDCG) has metric functions in `metrics.py`
 but **no suite yet**. It needs a golden set labelled against the real catalog and a running
@@ -64,14 +65,29 @@ when quality drops, you need to know which half broke.
   and commit the baseline together with the change that caused it.
 - Baselines are not saved for `--limit` runs (partial data).
 
-## Dataset format (`datasets/<suite>.jsonl`, one JSON object per line)
+## Layout
+
+```
+evals/
+  core.py metrics.py run_eval.py compare.py   shared framework
+  registry.py                                 every suite, by name (register new ones here)
+  thresholds.json  baselines/  results/       gates and outputs, keyed by suite name
+  custom/                                     our own suites:    query_routing, query_understanding,
+    *.py  datasets/  judge.py  prompts/         shopping_list, rag_answer (+ its LLM judge)
+  ragas/                                      RAGAS: ragas_eval.py (adapter), ragas_rag.py (suite)
+    datasets/
+```
+
+A suite's dataset is read from `datasets/` next to its own module (`Suite.dataset_path`).
+
+## Dataset format (`<group>/datasets/<suite>.jsonl`, one JSON object per line)
 
 ```json
 {"id": "budget-max", "input": {"query": "..."}, "expected": {"price_max": 5000, "brand": null}, "tags": ["budget"]}
 ```
 
 - `id` unique and descriptive (it appears in reports and Langfuse).
-- `expected` semantics per suite are documented at the top of each `suites/<name>.py`.
+- `expected` semantics per suite are documented at the top of each suite module.
   `null` means "must be null" (no invented value). A list means "any of these is acceptable".
   An omitted field is not scored.
 - `tags` group cases (`security`, `budget`, `no-guess`, ...) for slicing results.
@@ -94,18 +110,53 @@ thousands of easy ones, and each run costs money.
 
 ## Adding a suite
 
-1. `datasets/<name>.jsonl`
-2. `suites/<name>.py`: subclass `Suite`; implement `run_case(case, config)` → `(output, {metric: score})`.
+1. `<group>/datasets/<name>.jsonl` (group = `custom`, `ragas`, or a new folder with an `__init__.py`)
+2. `<group>/<name>.py`: subclass `Suite`; implement `run_case(case, config)` → `(output, {metric: score})`.
    Call the **production** component and pass `config` (so the run is traced).
-3. Register it in `suites/__init__.py`; add floors to `thresholds.json`; add a fake-LLM test in `tests/test_evals.py`.
+3. Register it in `registry.py`; add floors to `thresholds.json`; add a fake-LLM test in `tests/test_evals.py`.
 
-## LLM-as-judge (`judge.py`)
+## LLM-as-judge (`custom/judge.py`)
 
-- Route `eval_judge` (Opus, eval-only, never on the request path), prompt `prompts/rag_judge.md`,
+- Route `eval_judge` (Opus, eval-only, never on the request path), prompt `custom/prompts/rag_judge.md`,
   structured output `JudgeVerdict {unsupported_claims, faithfulness, facts[]}`.
 - Limits: LLM judges are noisy and may favour their own model family. Gate on suite averages,
   never on a single case. Before trusting a new threshold, review ~20 judge verdicts by hand
   (Langfuse annotation queues work well for this).
+
+## RAGAS (`ragas/`, suite `ragas_rag`)
+
+[RAGAS](https://docs.ragas.io) adds standard, widely used RAG metric definitions next to our own
+judge. Install with `pip install -e ".[eval]"` (eval-only dependency, never imported by `src/`).
+
+```bash
+make eval-ragas                       # = python -m evals.run_eval --suite ragas_rag
+make eval-ragas ARGS="--limit 3"      # smoke run
+```
+
+| Metric | Needs | Meaning |
+|---|---|---|
+| `ragas_faithfulness` | answer + contexts | share of answer claims supported by the contexts |
+| `ragas_answer_relevancy` | answer + TEI embeddings | answer addresses the question (skipped if TEI is down) |
+| `ragas_factual_correctness` | answer + `reference` | claim-level F1 between answer and reference answer |
+| `ragas_context_precision` | live retrieval + `reference` | relevant chunks ranked near the top |
+| `ragas_context_recall` | live retrieval + `reference` | reference claims covered by the retrieved chunks |
+
+- **Judge LLM**: route `eval_ragas` (Opus, `llm/routes.py`) through ragas' `llm_factory` with an
+  `AsyncAnthropic` client (RAGAS 0.4 metrics require its instructor-based LLM).
+  **Embeddings**: the service's TEI server (BGE-M3) via `TEIRagasEmbeddings`.
+  RAGAS usage telemetry is turned off (`RAGAS_DO_NOT_TRACK=true`).
+- **Two kinds of case** in `ragas/datasets/ragas_rag.jsonl`: with `"chunks"` → generation metrics only
+  (fixed contexts would score the dataset, not the retriever); **without** `"chunks"` → retrieves
+  top-5 from Qdrant `documents` like the support tool, then adds context precision/recall.
+  Live cases need Qdrant + TEI with ingested docs; add them once document ingestion is in place:
+  ```json
+  {"id": "live-return-window", "input": {"question": "How long do I have to return shoes?"}, "expected": {"answerable": true, "reference": "Returns are accepted within 7 days of delivery if unused with tags."}}
+  ```
+- Gated: `ragas_faithfulness` ≥ 0.85, `ragas_factual_correctness` ≥ 0.6 (F1 penalises extra
+  correct detail, so it runs lower than faithfulness). Relevancy and context metrics are
+  baseline-tracked only until live cases exist; add floors after the first reviewed run.
+- RAGAS metrics are LLM-judged: same caveats as `custom/judge.py` (noise, self-preference). Each case
+  makes several judge calls (statement extraction + NLI per metric), so it costs more than `rag_answer`.
 
 ## CI (suggested)
 
@@ -125,6 +176,7 @@ prompt/model change PRs: make eval with --strict, attach the console summary to 
 ## Next steps
 
 - Run the LLM suites once with a key, review failures, then `make eval-baseline`.
+- RAGAS live-retrieval cases (`ragas_rag` without `chunks`) once `reindex-faq` ingests real docs; then gate context precision/recall.
 - Retrieval suite: label ~30 real queries → relevant product ids from the catalog, run against
   a seeded Qdrant + embedder, gate on recall@10 and nDCG@10.
 - Push datasets to Langfuse Datasets to compare runs side by side in its Experiments UI.

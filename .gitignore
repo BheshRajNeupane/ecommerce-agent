@@ -34,3 +34,8 @@ evals/results/
 .claude/
 .tox/
 .nox/
+
+# Markdown docs (local only). Prompt .md files are code: keep them tracked.
+*.md
+!src/ai_service/prompts/*.md
+!evals/custom/prompts/*.md

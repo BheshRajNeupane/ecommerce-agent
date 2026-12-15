@@ -16,7 +16,7 @@ from evals.metrics import (
     recall_at_k,
     token_f1,
 )
-from evals.suites import all_suites
+from evals.registry import all_suites
 
 from ai_service.observability.tracing import LangfuseTracer
 
@@ -141,7 +141,7 @@ class _FakeChain:
 
 
 async def test_query_understanding_scoring_catches_invented_budget(monkeypatch):
-    from evals.suites import query_understanding as qu
+    from evals.custom import query_understanding as qu
 
     from ai_service.schemas.search import ParsedQuery
 
@@ -159,7 +159,7 @@ async def test_query_understanding_scoring_catches_invented_budget(monkeypatch):
 
 
 async def test_shopping_list_scoring_uses_service_unit_budget(monkeypatch):
-    from evals.suites import shopping_list as sl
+    from evals.custom import shopping_list as sl
 
     from ai_service.schemas.shopping_list import ShoppingItem, ShoppingList
 
@@ -186,8 +186,8 @@ async def test_shopping_list_scoring_uses_service_unit_budget(monkeypatch):
 
 
 async def test_rag_scoring_with_judge(monkeypatch):
-    from evals.judge import FactCheck, JudgeVerdict
-    from evals.suites import rag_answer as ra
+    from evals.custom import rag_answer as ra
+    from evals.custom.judge import FactCheck, JudgeVerdict
 
     async def fake_answer(question, chunks, config=None):
         return {"answer": "You have 7 days.", "citations": [{"n": 1}], "confident": True}
@@ -210,3 +210,96 @@ async def test_rag_scoring_with_judge(monkeypatch):
         "faithfulness": 1.0,
         "fact_coverage": 1.0,
     }
+
+
+# ---- RAGAS suite (fake metrics: no LLM, no network) -----------------------------------------
+
+
+class _FakeMetric:
+    def __init__(self, value):
+        self.value, self.calls = value, []
+
+    async def ascore(self, **kwargs):
+        self.calls.append(kwargs)
+        return SimpleNamespace(value=self.value)
+
+
+def _fake_ragas(*, relevancy=True):
+    from evals.ragas.ragas_eval import RagasMetrics
+
+    return RagasMetrics(
+        faithfulness=_FakeMetric(1.0),
+        factual_correctness=_FakeMetric(0.75),
+        context_precision=_FakeMetric(0.5),
+        context_recall=_FakeMetric(float("nan")),  # NaN → metric omitted, not scored 0
+        answer_relevancy=_FakeMetric(0.9) if relevancy else None,
+    )
+
+
+def test_ragas_metric_value_clamps_and_drops_nan():
+    from evals.ragas.ragas_eval import metric_value
+
+    assert metric_value(SimpleNamespace(value=0.123456)) == 0.1235
+    assert metric_value(1.2) == 1.0
+    assert metric_value(float("nan")) is None
+    assert metric_value(None) is None
+
+
+async def test_ragas_suite_fixed_sources_scores_generation_only(monkeypatch):
+    from evals.ragas import ragas_rag as rr
+
+    async def fake_answer(question, chunks, config=None):
+        return {"answer": "You have 7 days.", "citations": [{"n": 1}], "confident": True}
+
+    monkeypatch.setattr(rr, "synthesize_answer", fake_answer)
+    suite = rr.RagasRagSuite()
+    suite._metrics = metrics = _fake_ragas()
+    case = Case(
+        "c",
+        {"question": "q", "chunks": [{"text": "Returns within 7 days."}]},
+        {"answerable": True, "reference": "7 days"},
+    )
+    output, scores = await suite.run_case(case, {})
+    assert scores == {
+        "answerable_correct": 1.0,
+        "ragas_faithfulness": 1.0,
+        "ragas_answer_relevancy": 0.9,
+        "ragas_factual_correctness": 0.75,
+    }  # no context metrics: fixed contexts would score the dataset, not the retriever
+    assert metrics.faithfulness.calls[0]["retrieved_contexts"] == ["Returns within 7 days."]
+    assert output["mode"] == "fixed"
+
+
+async def test_ragas_suite_live_retrieval_adds_context_metrics(monkeypatch):
+    from evals.ragas import ragas_rag as rr
+
+    async def fake_answer(question, chunks, config=None):
+        return {"answer": "x", "citations": [], "confident": False}  # said "not sure"
+
+    async def fake_retrieve(self, question, locale):
+        return [{"text": "chunk", "source": "faq/returns"}]
+
+    monkeypatch.setattr(rr, "synthesize_answer", fake_answer)
+    monkeypatch.setattr(rr.RagasRagSuite, "_retrieve", fake_retrieve)
+    suite = rr.RagasRagSuite()
+    suite._metrics = _fake_ragas(relevancy=False)
+    case = Case("c", {"question": "q"}, {"answerable": True, "reference": "7 days"})
+    output, scores = await suite.run_case(case, {})
+    # unanswered → no answer metrics; retrieval still scored (recall NaN → omitted)
+    assert scores == {"answerable_correct": 0.0, "ragas_context_precision": 0.5}
+    assert output["retrieved"] == ["faq/returns"]
+
+
+async def test_ragas_suite_unanswerable_case_skips_ragas(monkeypatch):
+    from evals.ragas import ragas_rag as rr
+
+    async def fake_answer(question, chunks, config=None):
+        return {"answer": "I'm not sure.", "citations": [], "confident": False}
+
+    monkeypatch.setattr(rr, "synthesize_answer", fake_answer)
+    suite = rr.RagasRagSuite()
+    suite._metrics = metrics = _fake_ragas()
+    case = Case("c", {"question": "q", "chunks": [{"text": "t"}]}, {"answerable": False})
+    _, scores = await suite.run_case(case, {})
+    assert scores == {"answerable_correct": 1.0}
+    assert not metrics.faithfulness.calls

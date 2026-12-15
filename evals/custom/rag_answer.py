@@ -27,7 +27,7 @@ from langchain_core.runnables import RunnableConfig
 
 from ai_service.rag.synthesizer import build_context, synthesize_answer
 from evals.core import Case, Suite
-from evals.judge import judge_answer
+from evals.custom.judge import judge_answer
 from evals.metrics import contains_any
 
 

@@ -42,6 +42,7 @@ dependencies = [
 
 [project.optional-dependencies]
 observability = ["langfuse>=2.57"]
+eval = ["ragas>=0.4.4"]               # RAGAS metrics (evals/ only; never imported by src/)
 dev = [
   "pytest>=8.3",
   "pytest-asyncio>=0.25",
@@ -70,6 +71,10 @@ src = ["src", "tests", "evals"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "ASYNC", "S"]
 ignore = ["S101"]
+
+[tool.ruff.lint.isort]
+# evals/ragas/ is our folder; `import ragas` is the library
+known-third-party = ["ragas"]
 
 [tool.mypy]
 python_version = "3.12"

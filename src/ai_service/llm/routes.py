@@ -47,6 +47,8 @@ ROUTES: dict[str, Route] = {
     "memory_extract": Route(HAIKU, 1024, effort="low", thinking="disabled"),
     # Offline evals only: LLM-as-a-judge. Strongest model; never used on the request path.
     "eval_judge": Route(OPUS, 2048, effort="medium", timeout_s=90, forced_tool_choice_ok=False),
+    # RAGAS metrics (evals/ragas/ragas_eval.py): statement extraction needs more output room
+    "eval_ragas": Route(OPUS, 4096, effort="medium", timeout_s=120, forced_tool_choice_ok=False),
 }
 
 
