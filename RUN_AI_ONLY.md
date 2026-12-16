@@ -39,48 +39,48 @@ The rest of the AI-only block is already in `.env`:
 ## 2. Run
 
 ```bash
-make ai-only              # = uvicorn ai_service.main:app --reload --port 8100 --app-dir src
+make ai-only              # = uvicorn ai_service.main:app --reload --port 9020 --app-dir src
 ```
 
-Docs UI: http://localhost:8100/docs
+Docs UI: http://localhost:9020/docs
 
 ## 3. Try it
 
 ```bash
 # health: shows qdrant / embedder / anthropic_key
-curl localhost:8100/health/ready
+curl localhost:9020/health/ready
 
 # search, short query: NO LLM (rules only)
-curl -X POST localhost:8100/v1/search -H 'content-type: application/json' \
+curl -X POST localhost:9020/v1/search -H 'content-type: application/json' \
   -d '{"query":"school shoes","limit":5}'
 
 # search, natural language: LLM query understanding (fast model) → filters
-curl -X POST localhost:8100/v1/search -H 'content-type: application/json' \
+curl -X POST localhost:9020/v1/search -H 'content-type: application/json' \
   -d '{"query":"waterproof trekking shoes under 5000","limit":5}'
 
 # vector search only (no LLM)
-curl -X POST localhost:8100/v1/search/vector -H 'content-type: application/json' \
+curl -X POST localhost:9020/v1/search/vector -H 'content-type: application/json' \
   -d '{"query":"water bottle","limit":3}'
 
 # RAG answer with citations (strong model)
-curl -X POST localhost:8100/v1/rag/ask -H 'content-type: application/json' \
+curl -X POST localhost:9020/v1/rag/ask -H 'content-type: application/json' \
   -d '{"question":"what is your return policy?"}'
-curl -X POST localhost:8100/v1/rag/ask -H 'content-type: application/json' \
+curl -X POST localhost:9020/v1/rag/ask -H 'content-type: application/json' \
   -d '{"question":"is it good? what do reviews say","product_id":"p101"}'
 
 # shopping list from text (fast-model extraction → budget maths in code → search per item)
-curl -X POST localhost:8100/v1/shopping-list/text -H 'content-type: application/json' \
+curl -X POST localhost:9020/v1/shopping-list/text -H 'content-type: application/json' \
   -d '{"text":"School list:\n1. School shoes - Rs 2000\n2. Water bottle x2 - 1000\n3. Notebook x10 - 1500\n4. Geometry box"}'
 
 # shopping list from PDF
-curl -X POST localhost:8100/v1/shopping-list/upload -F "file=@list.pdf;type=application/pdf"
+curl -X POST localhost:9020/v1/shopping-list/upload -F "file=@list.pdf;type=application/pdf"
 
 # simple tool calling: the model picks tools, our code runs them, the model answers
-curl -X POST localhost:8100/v1/agent/tool-call -H 'content-type: application/json' \
+curl -X POST localhost:9020/v1/agent/tool-call -H 'content-type: application/json' \
   -d '{"message":"waterproof trekking shoes under 5000"}'                 # → search_products
-curl -X POST localhost:8100/v1/agent/tool-call -H 'content-type: application/json' \
+curl -X POST localhost:9020/v1/agent/tool-call -H 'content-type: application/json' \
   -d '{"message":"I need a steel water bottle. Can I pay with eSewa?"}'   # → 2 tools in one turn
-curl -X POST localhost:8100/v1/agent/tool-call -H 'content-type: application/json' \
+curl -X POST localhost:9020/v1/agent/tool-call -H 'content-type: application/json' \
   -d '{"message":"cheaper ones?","history":[{"role":"user","content":"school bag"},{"role":"assistant","content":"I found a 30L backpack and a kids bag."}]}'
 ```
 
@@ -91,7 +91,7 @@ To test real gateway auth, set `DEV_SKIP_AUTH=false`:
 
 ```bash
 eval $(.venv/bin/python scripts/sign_ctx.py --user-id u_1 --role customer)   # valid 5 min
-curl -X POST localhost:8100/v1/search -H "X-Internal-Context: $CTX" -H "X-Internal-Signature: $SIG" \
+curl -X POST localhost:9020/v1/search -H "X-Internal-Context: $CTX" -H "X-Internal-Signature: $SIG" \
   -H 'content-type: application/json' -d '{"query":"bag"}'
 ```
 
@@ -197,10 +197,10 @@ docker compose up -d qdrant embeddings reranker     # first start downloads ~2 G
 ```
 then in `.env`:
 ```
-QDRANT_URL=http://localhost:6333
+QDRANT_URL=http://localhost:9042
 EMBED_PROVIDER=tei
-EMBED_URL=http://localhost:8081
-RERANK_URL=http://localhost:8082
+EMBED_URL=http://localhost:9044
+RERANK_URL=http://localhost:9045
 SEED_DEMO_DATA=false
 ```
 and run `make seed` once (data persists in the docker volume).
@@ -211,10 +211,10 @@ and run `make seed` once (data persists in the docker volume).
 
 ```bash
 make qdrant-only                       # docker compose up -d qdrant
-# .env: QDRANT_URL=http://localhost:6333   QDRANT_API_KEY=local-dev-qdrant
+# .env: QDRANT_URL=http://localhost:9042   QDRANT_API_KEY=local-dev-qdrant
 make seed                              # or just start the API (SEED_DEMO_DATA=true)
-open http://localhost:6333/dashboard   # paste the API key when asked → Collections → products
-curl -H "api-key: local-dev-qdrant" localhost:6333/collections/products
+open http://localhost:9042/dashboard   # paste the API key when asked → Collections → products
+curl -H "api-key: local-dev-qdrant" localhost:9042/collections/products
 ```
 
 `QDRANT_API_KEY` must be non-empty. docker-compose passes it to the container, and an

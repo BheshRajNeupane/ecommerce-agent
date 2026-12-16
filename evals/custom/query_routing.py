@@ -17,8 +17,8 @@ from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 
-from ai_service.rag.query.rewrite import apply_term_map, normalise
 from ai_service.rag.query.understanding import needs_llm
+from ai_service.rag.query.rewrite import apply_term_map, normalise
 from evals.core import Case, Suite
 
 

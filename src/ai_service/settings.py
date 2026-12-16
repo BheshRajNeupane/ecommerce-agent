@@ -14,18 +14,18 @@ class Settings(BaseSettings):
     service_name: str = "ai-service"
 
     # Postgres: plain postgresql:// URL; converted per driver below
-    database_url: str = "postgresql://ai:ai@localhost:5433/ai_system"
+    database_url: str = "postgresql://ai:ai@localhost:9040/ai_system"
     db_pool_size: int = 10
     langgraph_pool_size: int = 10
 
-    redis_url: str = "redis://localhost:6380/0"
+    redis_url: str = "redis://localhost:9041/0"
 
-    qdrant_url: str = "http://localhost:6333"
+    qdrant_url: str = "http://localhost:9042"
     qdrant_api_key: SecretStr | None = None
-    embed_url: str = "http://localhost:8081"
+    embed_url: str = "http://localhost:9044"
     embed_dim: int = 1024  # BGE-M3
     embed_timeout_s: float = 10.0
-    rerank_url: str | None = "http://localhost:8082"   # TEI serving bge-reranker-v2-m3; None = no rerank
+    rerank_url: str | None = "http://localhost:9045"   # TEI serving bge-reranker-v2-m3; None = no rerank
 
     # Uploads (shopping list / estimate PDFs)
     upload_max_bytes: int = 5 * 1024 * 1024
@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     gateway_ctx_max_age_s: int = 300
 
     # AI service → Nest internal tool API
-    nest_internal_url: str = "http://localhost:3000"
+    nest_internal_url: str = "http://localhost:9010"
     nest_timeout_s: float = 3.0
 
     # Chat limits

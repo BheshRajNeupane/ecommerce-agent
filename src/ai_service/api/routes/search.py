@@ -1,7 +1,7 @@
 """Smart search endpoints (called by Nest global_search).
 
 Example:
-    curl -X POST localhost:8100/v1/search -H 'content-type: application/json' \
+    curl -X POST localhost:9020/v1/search -H 'content-type: application/json' \
       -H "X-Internal-Context: $CTX" -H "X-Internal-Signature: $SIG" \
       -d '{"query":"waterproof trekking shoes under 5000","limit":5}'
 

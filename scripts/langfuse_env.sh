@@ -41,7 +41,7 @@ set_env() {  # set KEY=VALUE in .env (replace line or append)
 }
 set_env LANGFUSE_PUBLIC_KEY "$LANGFUSE_INIT_PROJECT_PUBLIC_KEY"
 set_env LANGFUSE_SECRET_KEY "$LANGFUSE_INIT_PROJECT_SECRET_KEY"
-set_env LANGFUSE_HOST "http://localhost:3001"
+set_env LANGFUSE_HOST "http://localhost:9050"
 echo "Updated LANGFUSE_* in .env"
 echo
 echo "UI login: $LANGFUSE_INIT_USER_EMAIL  (password: see LANGFUSE_INIT_USER_PASSWORD in $OUT)"

@@ -2,17 +2,17 @@
 # Trimmed from https://github.com/langfuse/langfuse/blob/main/docker-compose.yml
 #
 #   make langfuse-env   # once: generate secrets + API keys into .env.langfuse and .env
-#   make langfuse-up    # start (UI: http://localhost:3001)
+#   make langfuse-up    # start (UI: http://localhost:9050)
 #   make langfuse-down  # stop (data kept in docker volumes)
 #
-# Separate compose project ("langfuse") so it never touches the app's own Postgres/Redis.
-# Only the UI (3001) and MinIO (9090, needed for media upload URLs) are on host ports;
+# Separate compose project ("ai_ecom_langfuse") so it never touches the app's own Postgres/Redis.
+# Only the UI (9050) and MinIO (9051, needed for media upload URLs) are on host ports;
 # Postgres/ClickHouse/Redis stay on the internal docker network.
 # All secrets come from .env.langfuse (gitignored). No defaults here on purpose: a missing
 # secret fails fast instead of silently running with "mysecret".
 
 x-langfuse-env: &langfuse-env
-  NEXTAUTH_URL: http://localhost:3001
+  NEXTAUTH_URL: http://localhost:9050
   DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?}@postgres:5432/postgres
   SALT: ${SALT:?}
   ENCRYPTION_KEY: ${ENCRYPTION_KEY:?}
@@ -42,6 +42,7 @@ x-langfuse-env: &langfuse-env
 
 services:
   langfuse-worker:
+    container_name: ai_ecom_langfuse_worker
     image: docker.langfuse.com/langfuse/langfuse-worker:${LANGFUSE_IMAGE_TAG:-4}
     restart: unless-stopped
     depends_on: &langfuse-depends-on
@@ -53,16 +54,17 @@ services:
       <<: *langfuse-env
 
   langfuse-web:
+    container_name: ai_ecom_langfuse_web
     image: docker.langfuse.com/langfuse/langfuse:${LANGFUSE_IMAGE_TAG:-4}
     restart: unless-stopped
     depends_on: *langfuse-depends-on
     ports:
-      - 127.0.0.1:3001:3000   # 3000 on the host is the Nest app
+      - 127.0.0.1:9050:3000
     environment:
       <<: *langfuse-env
       NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?}
       # browser-facing media URL vs. internal one used by the server
-      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://localhost:9090
+      LANGFUSE_S3_MEDIA_UPLOAD_ENDPOINT: http://localhost:9051
       LANGFUSE_S3_MEDIA_UPLOAD_INTERNAL_ENDPOINT: http://minio:9000
       # Headless init: org, project, API keys and an admin user are created on first boot
       LANGFUSE_INIT_ORG_ID: ai-ecommerce
@@ -77,6 +79,7 @@ services:
       AUTH_DISABLE_SIGNUP: "true"   # only the init admin can log in
 
   clickhouse:
+    container_name: ai_ecom_langfuse_clickhouse
     image: docker.io/clickhouse/clickhouse-server:26.3.62.3
     restart: unless-stopped
     user: "101:101"
@@ -95,6 +98,7 @@ services:
       start_period: 1s
 
   minio:
+    container_name: ai_ecom_langfuse_minio
     image: cgr.dev/chainguard/minio
     restart: unless-stopped
     entrypoint: sh
@@ -104,7 +108,7 @@ services:
       MINIO_ROOT_USER: minio
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?}
     ports:
-      - 127.0.0.1:9090:9000
+      - 127.0.0.1:9051:9000
     volumes:
       - langfuse_minio_data:/data
     healthcheck:
@@ -115,6 +119,7 @@ services:
       start_period: 1s
 
   redis:
+    container_name: ai_ecom_langfuse_redis
     image: docker.io/redis:7
     restart: unless-stopped
     command: --requirepass ${REDIS_AUTH:?} --maxmemory-policy noeviction
@@ -127,6 +132,7 @@ services:
       retries: 10
 
   postgres:
+    container_name: ai_ecom_langfuse_postgres
     image: docker.io/postgres:17
     restart: unless-stopped
     environment:
@@ -145,7 +151,12 @@ services:
 
 volumes:
   langfuse_postgres_data:
+    name: langfuse_langfuse_postgres_data   # existing volume, kept for its data
   langfuse_clickhouse_data:
+    name: langfuse_langfuse_clickhouse_data   # existing volume, kept for its data
   langfuse_clickhouse_logs:
+    name: langfuse_langfuse_clickhouse_logs   # existing volume, kept for its data
   langfuse_minio_data:
+    name: langfuse_langfuse_minio_data   # existing volume, kept for its data
   langfuse_redis_data:
+    name: langfuse_langfuse_redis_data   # existing volume, kept for its data

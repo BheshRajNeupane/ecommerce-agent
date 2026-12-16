@@ -73,7 +73,7 @@ make up                     # postgres, redis, qdrant, embeddings, migrate, ai-a
 make venv                   # local dev: Python 3.12 venv (3.15 lacks wheels for some deps)
 ```
 
-Ports: API `8100`, Postgres `5433`, Redis `6380`, Qdrant `6333`, embeddings `8081`.
+Ports: API `9020`, Postgres `9040`, Redis `9041`, Qdrant `9042`, embeddings `9044`.
 
 ## Contracts with Nest
 

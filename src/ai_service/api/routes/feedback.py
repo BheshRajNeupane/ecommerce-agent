@@ -6,7 +6,7 @@ Langfuse score "user_feedback" (1 = 👍, 0 = 👎): average = satisfaction rate
 feature / model / prompt version / user in Langfuse dashboards.
 
 Example:
-    curl -X POST localhost:8100/v1/traces/$TRACE_ID/feedback \
+    curl -X POST localhost:9020/v1/traces/$TRACE_ID/feedback \
       -H "X-Internal-Context: $CTX" -H "X-Internal-Signature: $SIG" \
       -H 'content-type: application/json' -d '{"rating": 1, "reason": "relevant"}'
 """

@@ -20,7 +20,7 @@ help:
 	@echo "eval-ragas     RAGAS suite only (faithfulness, relevancy, factual correctness, context P/R)"
 	@echo "eval-compare   latest run vs. baseline (or: make eval-compare RUNS=\"<before> <after>\")"
 	@echo "langfuse-env   generate self-hosted Langfuse secrets + keys (once)"
-	@echo "langfuse-up    start self-hosted Langfuse (http://localhost:3001)"
+	@echo "langfuse-up    start self-hosted Langfuse (http://localhost:9050)"
 	@echo "langfuse-down  stop Langfuse (data kept)"
 
 venv:
@@ -45,7 +45,7 @@ setup:
 	.venv/bin/python -m ai_service.cli setup
 
 api:
-	.venv/bin/uvicorn ai_service.main:app --reload --port 8100 --app-dir src
+	.venv/bin/uvicorn ai_service.main:app --reload --port 9020 --app-dir src
 
 worker:
 	.venv/bin/python -m ai_service.workers.main
@@ -66,7 +66,7 @@ ctx:
 	.venv/bin/python scripts/sign_ctx.py --user-id u_123 --role customer
 
 # --- Self-hosted Langfuse (tracing) ---
-LANGFUSE_COMPOSE = docker compose -p langfuse -f docker-compose.langfuse.yml --env-file .env.langfuse
+LANGFUSE_COMPOSE = docker compose -p ai_ecom_langfuse -f docker-compose.langfuse.yml --env-file .env.langfuse
 
 langfuse-env:
 	./scripts/langfuse_env.sh
@@ -74,7 +74,7 @@ langfuse-env:
 langfuse-up:
 	@test -f .env.langfuse || ./scripts/langfuse_env.sh
 	$(LANGFUSE_COMPOSE) up -d
-	@echo "Langfuse starting: http://localhost:3001 (first boot runs migrations, ~1-2 min)"
+	@echo "Langfuse starting: http://localhost:9050 (first boot runs migrations, ~1-2 min)"
 
 langfuse-down:
 	$(LANGFUSE_COMPOSE) down

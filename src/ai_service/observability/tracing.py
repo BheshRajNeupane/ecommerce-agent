@@ -33,7 +33,7 @@ Usage:
 
 Setup (self-hosted, see docker-compose.langfuse.yml):
     pip install -e ".[observability]"
-    make langfuse-env && make langfuse-up     # UI http://localhost:3001
+    make langfuse-env && make langfuse-up     # UI http://localhost:9050
     python scripts/langfuse_sync_models.py    # once per price change: model prices → Langfuse
 """
 

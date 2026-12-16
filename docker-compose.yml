@@ -1,4 +1,4 @@
-name: ai-system
+name: ai_ecom_ai
 
 # Local / single-host stack for the AI service.
 # Ports are shifted so they don't clash with backend/infra (Postgres 5432, Redis 6379).
@@ -17,13 +17,14 @@ x-ai-app: &ai-app
 
 services:
   postgres:
+    container_name: ai_ecom_ai_postgres
     image: postgres:18-alpine
     environment:
       POSTGRES_USER: ai
       POSTGRES_PASSWORD: ${AI_PG_PASSWORD:-ai}
       POSTGRES_DB: ai_system
     ports:
-      - "5433:5432"
+      - "9040:5432"
     volumes:
       - ai_pg_data:/var/lib/postgresql   # Postgres 18 images keep data under a versioned subdir here
     healthcheck:
@@ -34,11 +35,12 @@ services:
     restart: unless-stopped
 
   redis:
+    container_name: ai_ecom_ai_redis
     image: redis:7-alpine
     # noeviction is required by BullMQ: evicting queue keys loses jobs
     command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
     ports:
-      - "6380:6379"
+      - "9041:6379"
     volumes:
       - ai_redis_data:/data
     healthcheck:
@@ -49,38 +51,42 @@ services:
     restart: unless-stopped
 
   qdrant:
+    container_name: ai_ecom_qdrant
     image: qdrant/qdrant:v1.13.4
     environment:
       QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:-}
     ports:
-      - "6333:6333"   # HTTP
-      - "6334:6334"   # gRPC
+      - "9042:6333"   # HTTP
+      - "9043:6334"   # gRPC
     volumes:
       - ai_qdrant_data:/qdrant/storage
     restart: unless-stopped
 
   embeddings:
+    container_name: ai_ecom_embeddings
     # Hugging Face Text Embeddings Inference serving BGE-M3 (multilingual, 1024 dims).
     # First start downloads the model (~2 GB) into the ai_hf_cache volume.
     image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.5
     command: ["--model-id", "BAAI/bge-m3", "--port", "80"]
     ports:
-      - "8081:80"
+      - "9044:80"
     volumes:
       - ai_hf_cache:/data
     restart: unless-stopped
 
   reranker:
+    container_name: ai_ecom_reranker
     # Cross-encoder reranker (multilingual). Scores query/document pairs → better top results.
     image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.5
     command: ["--model-id", "BAAI/bge-reranker-v2-m3", "--port", "80"]
     ports:
-      - "8082:80"
+      - "9045:80"
     volumes:
       - ai_hf_cache:/data
     restart: unless-stopped
 
   migrate:
+    container_name: ai_ecom_migrate
     <<: *ai-app
     command: ["sh", "-c", "alembic upgrade head && python -m ai_service.cli setup"]
     restart: "no"
@@ -91,10 +97,11 @@ services:
         condition: service_started
 
   ai-api:
+    container_name: ai_ecom_ai_api
     <<: *ai-app
     command: ["uvicorn", "ai_service.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
     ports:
-      - "8100:8000"
+      - "9020:8000"
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -110,6 +117,7 @@ services:
     stop_grace_period: 60s   # let open SSE streams finish
 
   ai-worker:
+    container_name: ai_ecom_ai_worker
     <<: *ai-app
     command: ["python", "-m", "ai_service.workers.main"]
     depends_on:
@@ -123,6 +131,10 @@ services:
 
 volumes:
   ai_pg_data:
+    name: ai_ecom_ai_pg_data
   ai_redis_data:
+    name: ai_ecom_ai_redis_data
   ai_qdrant_data:
+    name: ai-system_ai_qdrant_data   # existing volume from the old "ai-system" project, kept for its data
   ai_hf_cache:
+    name: ai_ecom_ai_hf_cache

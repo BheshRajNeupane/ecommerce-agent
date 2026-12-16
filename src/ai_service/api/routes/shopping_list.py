@@ -1,7 +1,7 @@
 """POST /v1/shopping-list/upload: shopping list / estimate PDF → product plan.
 
 Example:
-    curl -X POST localhost:8100/v1/shopping-list/upload \
+    curl -X POST localhost:9020/v1/shopping-list/upload \
       -H "X-Internal-Context: $CTX" -H "X-Internal-Signature: $SIG" \
       -F "file=@school-list.pdf;type=application/pdf"
 
